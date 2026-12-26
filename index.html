@@ -1,0 +1,1160 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CargoCal - 軽貨物専用カレンダー＆日報ビューア</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    body {
+      font-family: 'Inter', 'Noto Sans JP', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    .sticker-item {
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .sticker-item:hover { transform: scale(1.06); }
+    .sticker-selected {
+      outline: 3px solid #f59e0b;
+      outline-offset: 2px;
+      background-color: #fef3c7 !important;
+    }
+    .day-cell {
+      min-height: 102px;
+      transition: background-color 0.15s ease, border-color 0.15s ease;
+    }
+    @media (min-width: 768px) {
+      .day-cell { min-height: 124px; }
+    }
+    .day-cell.drag-over {
+      background-color: #fef3c7 !important;
+      border-color: #f59e0b !important;
+    }
+
+    /* ダークモード（夜間稼働・車内向け） */
+    body.theme-dark {
+      background-color: #0f172a;
+      color: #f1f5f9;
+    }
+    body.theme-dark header,
+    body.theme-dark .surface-card {
+      background-color: #1e293b !important;
+      border-color: #334155 !important;
+    }
+    body.theme-dark .sub-surface {
+      background-color: #0f172a !important;
+      border-color: #334155 !important;
+    }
+    body.theme-dark .day-cell {
+      background-color: #1e293b !important;
+    }
+    body.theme-dark .day-cell.empty-cell {
+      background-color: #0f172a !important;
+    }
+    body.theme-dark .day-cell:hover {
+      background-color: #273449 !important;
+    }
+    body.theme-dark .text-slate-900 { color: #f8fafc !important; }
+    body.theme-dark .text-slate-700,
+    body.theme-dark .text-slate-600 { color: #cbd5e1 !important; }
+    body.theme-dark .text-slate-500 { color: #94a3b8 !important; }
+    body.theme-dark .bg-slate-200 { background-color: #334155 !important; }
+    body.theme-dark .bg-slate-100 { background-color: #334155 !important; }
+    body.theme-dark .bg-slate-50 { background-color: #0f172a !important; }
+    body.theme-dark .border-slate-200,
+    body.theme-dark .border-slate-100,
+    body.theme-dark .border-slate-300 { border-color: #334155 !important; }
+    body.theme-dark input,
+    body.theme-dark textarea,
+    body.theme-dark select {
+      background-color: #0f172a !important;
+      color: #f8fafc !important;
+      border-color: #475569 !important;
+    }
+
+    @media print {
+      .no-print { display: none !important; }
+      body, body.theme-dark {
+        background: #ffffff !important;
+        color: #0f172a !important;
+      }
+      .day-cell { min-height: 112px; break-inside: avoid; }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- ヘッダー -->
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-30 no-print shadow-sm">
+    <div class="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-slate-800 to-amber-500 flex items-center justify-center text-white shadow-sm text-lg">
+          🚚
+        </div>
+        <div>
+          <div class="flex items-center gap-1.5">
+            <h1 class="text-base sm:text-lg font-extrabold tracking-tight text-slate-900 leading-tight">CargoCal</h1>
+            <span class="px-1.5 py-0.5 text-[10px] font-extrabold rounded-md bg-amber-500 text-slate-950 tracking-wide">軽貨物専用</span>
+          </div>
+          <p class="text-[11px] text-slate-500 hidden sm:block">稼働カレンダー・日報ビューア・月次収支サマリー</p>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5 sm:gap-2">
+        <button onclick="openDailyAppLink()" class="px-2.5 sm:px-3 py-2 text-xs font-bold text-slate-950 bg-amber-400 hover:bg-amber-500 rounded-xl transition flex items-center gap-1.5 shadow-sm" title="外部の業務記録簿アプリを開く">
+          <span>↗️</span>
+          <span class="hidden sm:inline">業務記録簿を開く</span>
+        </button>
+        <button onclick="openSettingsModal()" class="px-2.5 sm:px-3 py-2 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition flex items-center gap-1.5" title="連携URL・GAS設定">
+          <span>⚙️</span>
+          <span class="hidden md:inline">連携・設定</span>
+        </button>
+        <button onclick="toggleTheme()" class="px-2.5 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition" title="ダークモード切替">
+          <span id="themeIcon">🌙</span>
+        </button>
+        <button onclick="openBackupModal()" class="px-2.5 sm:px-3 py-2 text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-xl transition flex items-center gap-1">
+          <span>💾</span>
+          <span class="hidden lg:inline">保存</span>
+        </button>
+        <button onclick="window.print()" class="px-2.5 sm:px-3 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition flex items-center gap-1">
+          <span>🖨️</span>
+          <span class="hidden lg:inline">印刷</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- メインコンテンツ -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-5 flex flex-col gap-4">
+
+    <!-- 月次サマリー KPI バー -->
+    <section class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-3 shadow-sm">
+        <div class="text-[11px] font-semibold text-slate-500">稼働日数</div>
+        <div class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5"><span id="kpiDays">0</span><span class="text-xs font-semibold text-slate-500 ml-1">日</span></div>
+      </div>
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-3 shadow-sm">
+        <div class="text-[11px] font-semibold text-slate-500">総走行距離</div>
+        <div class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5"><span id="kpiDistance">0</span><span class="text-xs font-semibold text-slate-500 ml-1">km</span></div>
+      </div>
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-3 shadow-sm">
+        <div class="text-[11px] font-semibold text-slate-500">総配達完了</div>
+        <div class="text-lg sm:text-xl font-extrabold text-slate-900 mt-0.5"><span id="kpiDelivered">0</span><span class="text-xs font-semibold text-slate-500 ml-1">個</span></div>
+      </div>
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-3 shadow-sm">
+        <div class="text-[11px] font-semibold text-slate-500">月間売上</div>
+        <div class="text-lg sm:text-xl font-extrabold text-emerald-600 mt-0.5"><span id="kpiRevenue">¥0</span></div>
+      </div>
+      <div class="surface-card bg-white rounded-2xl border border-slate-200 p-3 shadow-sm">
+        <div class="text-[11px] font-semibold text-slate-500">月間経費</div>
+        <div class="text-lg sm:text-xl font-extrabold text-rose-600 mt-0.5"><span id="kpiExpense">¥0</span></div>
+      </div>
+      <div class="surface-card bg-slate-900 rounded-2xl border border-slate-800 p-3 shadow-sm text-white">
+        <div class="text-[11px] font-semibold text-amber-300">粗利（売上−経費）</div>
+        <div class="text-lg sm:text-xl font-extrabold mt-0.5" id="kpiProfit">¥0</div>
+      </div>
+    </section>
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <!-- 左カラム：軽貨物業務ステッカーパレット -->
+      <aside class="lg:col-span-3 flex flex-col gap-3 no-print order-2 lg:order-1">
+        <div class="surface-card bg-white rounded-2xl border border-slate-200 shadow-sm p-4 flex flex-col gap-3 sticky top-20">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-slate-900 flex items-center gap-1.5">
+              <span>🏷️</span> 業務ステッカー
+            </h2>
+            <button id="clearSelectionBtn" onclick="clearSelectedSticker()" class="hidden text-[11px] font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-2 py-1 rounded-lg">
+              選択解除
+            </button>
+          </div>
+
+          <div id="selectedHint" class="sub-surface text-[11px] text-slate-600 bg-slate-50 border border-slate-200 rounded-xl p-2.5 leading-relaxed">
+            ステッカー未選択で日付を押すと<strong class="text-slate-900">「日報」が開きます</strong>。ステッカーを選ぶと日付に貼れます。
+          </div>
+
+          <!-- ステッカー一覧 -->
+          <div id="stickerPalette" class="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-3 gap-2"></div>
+
+          <!-- 自作PNGステッカー追加 -->
+          <div class="pt-1 border-t border-slate-100">
+            <label class="w-full flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border-2 border-dashed border-slate-300 hover:border-amber-400 bg-slate-50 hover:bg-amber-50/50 text-slate-700 text-[11px] font-bold cursor-pointer transition">
+              <span>＋ 画像ステッカー追加</span>
+              <input type="file" accept="image/*" multiple class="hidden" onchange="handleCustomStickerUpload(event)">
+            </label>
+          </div>
+
+          <!-- クイック操作 -->
+          <div class="pt-2 border-t border-slate-100 flex flex-col gap-2">
+            <button onclick="openTodayReport()" class="w-full py-2.5 px-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition flex items-center justify-center gap-1.5">
+              <span>📝</span> 今日の日報を開く
+            </button>
+            <button onclick="syncFromGAS()" class="w-full py-2 px-3 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-bold transition flex items-center justify-center gap-1.5">
+              <span>🔄</span> シートから同期する
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 右カラム：月間カレンダー -->
+      <section class="lg:col-span-9 flex flex-col gap-3 order-1 lg:order-2">
+        <!-- カレンダー操作バー -->
+        <div class="surface-card bg-white rounded-2xl border border-slate-200 shadow-sm px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <div class="flex items-center gap-2 sm:gap-3">
+            <button onclick="changeMonth(-1)" class="p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition" aria-label="前の月">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path d="M15 19l-7-7 7-7"></path>
+              </svg>
+            </button>
+            <h2 id="currentMonthLabel" class="text-lg sm:text-xl font-extrabold text-slate-900 min-w-[140px] text-center">2026年 12月</h2>
+            <button onclick="changeMonth(1)" class="p-2 rounded-xl hover:bg-slate-100 text-slate-600 transition" aria-label="次の月">
+              <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                <path d="M9 5l7 7-7 7"></path>
+              </svg>
+            </button>
+            <button onclick="goToToday()" class="ml-1 px-3 py-1.5 text-xs font-bold text-amber-800 bg-amber-100 hover:bg-amber-200 rounded-xl transition no-print">
+              今月
+            </button>
+          </div>
+
+          <div class="flex items-center gap-2 text-xs text-slate-500 no-print">
+            <span id="lastSyncBadge" class="hidden sm:inline-block bg-slate-100 px-2.5 py-1 rounded-lg font-medium">未同期</span>
+            <span class="hidden md:inline text-[11px]">※日付タップで日報を表示・編集</span>
+          </div>
+        </div>
+
+        <!-- カレンダー本体 -->
+        <div class="surface-card bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+          <div class="grid grid-cols-7 bg-slate-50 border-b border-slate-200 text-center text-[11px] sm:text-xs font-bold py-2.5">
+            <div class="text-rose-500">日</div>
+            <div class="text-slate-600">月</div>
+            <div class="text-slate-600">火</div>
+            <div class="text-slate-600">水</div>
+            <div class="text-slate-600">木</div>
+            <div class="text-slate-600">金</div>
+            <div class="text-blue-500">土</div>
+          </div>
+          <div id="calendarGrid" class="grid grid-cols-7 bg-slate-200 gap-[1px]"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <!-- 日報詳細・編集モーダル -->
+  <div id="reportModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-3 sm:p-4">
+    <div class="surface-card bg-white rounded-2xl shadow-2xl max-w-xl w-full overflow-hidden flex flex-col max-h-[92vh]">
+      <div class="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-900 text-white">
+        <div>
+          <h3 id="modalDateTitle" class="text-base font-extrabold flex items-center gap-2">📝 2026年12月26日の日報</h3>
+          <p class="text-[11px] text-slate-300">稼働実績・収支・ステッカー管理</p>
+        </div>
+        <button onclick="closeReportModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 transition">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <div class="p-4 sm:p-5 overflow-y-auto flex flex-col gap-4">
+        <!-- この日のステッカー -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-xs font-bold text-slate-700">この日のステッカー（タップで削除）</span>
+            <button onclick="quickAddWorkSticker()" class="text-[11px] font-bold text-amber-700 bg-amber-100 hover:bg-amber-200 px-2 py-0.5 rounded-lg">＋ 🚚 稼働を追加</button>
+          </div>
+          <div id="modalStickerList" class="sub-surface flex flex-wrap gap-1.5 min-h-[42px] p-2 bg-slate-50 rounded-xl border border-slate-200"></div>
+        </div>
+
+        <!-- 稼働時間・点呼ステータス -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">始業時刻</label>
+            <input type="time" id="repStartTime" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">終業時刻</label>
+            <input type="time" id="repEndTime" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">点呼・点検</label>
+            <select id="repRollCall" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold">
+              <option value="良好・異常なし">良好・異常なし</option>
+              <option value="要確認あり">要確認あり</option>
+              <option value="未実施">未実施</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">走行距離 (km)</label>
+            <input type="number" id="repDistance" min="0" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-bold">
+          </div>
+        </div>
+
+        <!-- 配達個数 -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">持出 (個)</label>
+            <input type="number" id="repLoaded" min="0" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">配達完了 (個)</label>
+            <input type="number" id="repDelivered" min="0" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-bold text-emerald-700">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">持戻 / 不在 (個)</label>
+            <input type="number" id="repReturned" min="0" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold">
+          </div>
+          <div>
+            <label class="block text-[10px] font-bold text-slate-500 mb-1">集荷 (個)</label>
+            <input type="number" id="repPicked" min="0" placeholder="0" class="w-full rounded-xl border border-slate-300 px-2.5 py-2 text-xs font-semibold">
+          </div>
+        </div>
+
+        <!-- 売上・経費（自動粗利計算） -->
+        <div class="sub-surface p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-slate-700">💰 当日収支</span>
+            <span class="text-xs font-extrabold text-slate-900">本日粗利: <span id="repProfitPreview" class="text-emerald-600">¥0</span></span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">売上 (円)</label>
+              <input type="number" id="repRevenue" min="0" placeholder="0" oninput="updateModalProfitPreview()" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-bold">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">ガソリン代 (円)</label>
+              <input type="number" id="repGas" min="0" placeholder="0" oninput="updateModalProfitPreview()" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">高速代 (円)</label>
+              <input type="number" id="repToll" min="0" placeholder="0" oninput="updateModalProfitPreview()" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+            </div>
+            <div>
+              <label class="block text-[10px] font-bold text-slate-500 mb-1">その他経費 (円)</label>
+              <input type="number" id="repOtherExp" min="0" placeholder="0" oninput="updateModalProfitPreview()" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs">
+            </div>
+          </div>
+        </div>
+
+        <!-- 備考・経過メモ -->
+        <div>
+          <label class="block text-xs font-bold text-slate-700 mb-1">コース / 待機 / 備考メモ</label>
+          <textarea id="repNote" rows="2" placeholder="例：相模原エリア / 荷待ち25分 / 異常なし" class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs focus:outline-none focus:ring-2 focus:ring-amber-400"></textarea>
+        </div>
+
+        <!-- LINE日報コピー・外部アプリ開く -->
+        <div class="flex flex-wrap gap-2">
+          <button onclick="copyLineReport()" class="flex-1 min-w-[160px] py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm">
+            <span>📋</span> LINE日報をコピー
+          </button>
+          <button onclick="openDailyAppLink()" class="flex-1 min-w-[160px] py-2.5 px-3 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm">
+            <span>↗️</span> 業務記録簿アプリを開く
+          </button>
+        </div>
+      </div>
+
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex items-center justify-between gap-2">
+        <button onclick="openClearDayConfirm()" class="px-3 py-2 text-xs font-bold text-rose-600 hover:bg-rose-50 rounded-xl transition">この日の日報を消去</button>
+        <div class="flex items-center gap-2">
+          <button onclick="closeReportModal()" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl transition">閉じる</button>
+          <button onclick="saveReportModal()" class="px-5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition">日報を保存</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 連携・設定モーダル -->
+  <div id="settingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="surface-card bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[90vh]">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <div>
+          <h3 class="text-base font-extrabold text-slate-900">⚙️ 連携・外部アプリ設定</h3>
+          <p class="text-[11px] text-slate-500">業務の記録簿URL・GASスプレッドシート読込</p>
+        </div>
+        <button onclick="closeSettingsModal()" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 overflow-y-auto flex flex-col gap-4">
+        <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 flex flex-col gap-2">
+          <h4 class="text-xs font-extrabold text-amber-900">① 外部『軽貨物 業務の記録簿』アプリURL</h4>
+          <p class="text-[11px] text-amber-800 leading-relaxed">
+            GitHub PagesやNetlifyで公開しているご自身の『業務の記録簿（driver_log_app.html）』のURLを登録すると、「業務記録簿を開く」ボタンから1タップで開けます。
+          </p>
+          <input type="url" id="dailyAppUrlInput" placeholder="https://〇〇〇.github.io/driver-log/" class="w-full rounded-xl border border-amber-300 px-3 py-2 text-xs bg-white">
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col gap-2">
+          <h4 class="text-xs font-extrabold text-emerald-900">② Googleスプレッドシート（GAS doGet）連携URL</h4>
+          <p class="text-[11px] text-emerald-800 leading-relaxed">
+            『運行記録簿』シートに以下の <code>doGet</code> コードを追加したウェブアプリURLを登録すると、過去の日報実績・売上・経費をカレンダーに自動反映できます。
+          </p>
+          <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full rounded-xl border border-emerald-300 px-3 py-2 text-xs bg-white">
+          <div class="flex flex-wrap gap-2 pt-1">
+            <button onclick="copyGasDoGetCode()" class="px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 text-[11px] font-bold">📋 doGetコードをコピー</button>
+            <button onclick="syncFromGAS()" class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold">🔄 今すぐ同期</button>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col gap-2">
+          <h4 class="text-xs font-extrabold text-slate-800">③ 乗務員名・車両番号（LINE日報用）</h4>
+          <div class="grid grid-cols-2 gap-2">
+            <input type="text" id="driverNameInput" placeholder="乗務員名（例：山田）" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
+            <input type="text" id="vehicleNoInput" placeholder="車両番号（例：相模480あ1234）" class="rounded-xl border border-slate-300 px-3 py-2 text-xs bg-white">
+          </div>
+        </div>
+      </div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button onclick="closeSettingsModal()" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-200 rounded-xl">キャンセル</button>
+        <button onclick="saveSettings()" class="px-5 py-2 text-xs font-bold text-white bg-slate-900 hover:bg-slate-800 rounded-xl">設定を保存</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- バックアップ・復元モーダル -->
+  <div id="backupModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="surface-card bg-white rounded-2xl shadow-2xl max-w-md w-full overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+        <h3 class="text-base font-extrabold text-slate-900">💾 データの保存・復元</h3>
+        <button onclick="closeBackupModal()" class="p-1.5 rounded-lg hover:bg-slate-200 text-slate-500">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+      <div class="p-5 flex flex-col gap-3">
+        <p class="text-xs text-slate-600 leading-relaxed">すべての稼働日報・ステッカー・設定はブラウザ内に自動保存されます。定期バックアップや別端末移行にJSONファイルをご利用ください。</p>
+        <button onclick="exportData()" class="w-full py-2.5 px-4 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition">JSONファイルを書き出す</button>
+        <label class="w-full py-2.5 px-4 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 text-xs font-bold transition text-center cursor-pointer">
+          JSONファイルを読み込む
+          <input type="file" accept=".json" class="hidden" onchange="importData(event)">
+        </label>
+      </div>
+    </div>
+  </div>
+
+  <!-- 削除確認モーダル（confirm代替） -->
+  <div id="clearDayConfirmModal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="surface-card bg-white rounded-2xl shadow-2xl max-w-sm w-full p-5 flex flex-col gap-4">
+      <h3 class="text-base font-extrabold text-slate-900">この日の日報データを消去しますか？</h3>
+      <p class="text-xs text-slate-600">入力した数値・メモ・ステッカーが削除されます。</p>
+      <div class="flex justify-end gap-2">
+        <button onclick="closeClearDayConfirm()" class="px-4 py-2 text-xs font-bold text-slate-600 hover:bg-slate-100 rounded-xl">キャンセル</button>
+        <button onclick="executeClearDay()" class="px-4 py-2 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-xl">消去する</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- トースト通知 -->
+  <div id="toast" class="fixed bottom-5 right-5 z-[70] hidden bg-slate-900 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow-lg border border-slate-700">
+    通知
+  </div>
+
+  <script>
+    // 軽貨物業務専用ステッカー
+    const BUILTIN_STICKERS = [
+      { id: 'c_work', type: 'emoji', content: '🚚', label: '稼働' },
+      { id: 'c_pkg', type: 'emoji', content: '📦', label: '配達完了' },
+      { id: 'c_kyt', type: 'emoji', content: '🛡️', label: 'KYT完了' },
+      { id: 'c_gas', type: 'emoji', content: '⛽', label: '給油' },
+      { id: 'c_maint', type: 'emoji', content: '🔧', label: '点検整備' },
+      { id: 'c_wait', type: 'emoji', content: '⏳', label: '荷待ち' },
+      { id: 'c_money', type: 'emoji', content: '💰', label: '入金・売上' },
+      { id: 'c_check', type: 'emoji', content: '✅', label: '無事故' },
+      { id: 'c_off', type: 'emoji', content: '🏖️', label: '公休' },
+      { id: 'c_rain', type: 'emoji', content: '☔', label: '雨天' },
+      { id: 'c_doc', type: 'emoji', content: '📄', label: '請求・書類' },
+      { id: 'c_warn', type: 'emoji', content: '⚠️', label: '遅延注意' }
+    ];
+
+    // 運行記録簿スプレッドシート用 doGet コード（48項目フォーマット対応）
+    const GAS_DOGET_CODE = `// CargoCal 連携用：運行記録簿データをカレンダーへ返す doGet
+function doGet(e) {
+  try {
+    var ss = SpreadsheetApp.getActiveSpreadsheet();
+    var sheet = ss.getSheetByName("運行記録簿") || ss.getActiveSheet();
+    var values = sheet.getDataRange().getValues();
+    var records = [];
+
+    for (var i = 1; i < values.length; i++) {
+      var row = values[i];
+      if (!row[0]) continue;
+      var dateStr = (row[0] instanceof Date)
+        ? Utilities.formatDate(row[0], "Asia/Tokyo", "yyyy-MM-dd")
+        : String(row[0]).slice(0, 10).replace(/\\//g, "-");
+
+      records.push({
+        date: dateStr,
+        startTime: row[7] ? String(row[7]).slice(-5) : "",
+        endTime: row[9] ? String(row[9]).slice(-5) : "",
+        distance: Number(row[13]) || 0,
+        loaded: Number(row[14]) || 0,
+        delivered: Number(row[15]) || 0,
+        returned: Number(row[16]) || 0,
+        picked: Number(row[17]) || 0,
+        revenue: Number(row[41]) || 0,
+        gas: Number(row[42]) || 0,
+        toll: Number(row[44]) || 0,
+        otherExp: Number(row[45]) || 0,
+        note: row[5] ? "コース:" + row[5] : ""
+      });
+    }
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: "success", records: records }))
+      .setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService
+      .createTextOutput(JSON.stringify({ status: "error", message: err.toString() }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+}`;
+
+    const STORAGE_KEY = 'cargocal_data_v1';
+
+    let state = {
+      currentYear: new Date().getFullYear(),
+      currentMonth: new Date().getMonth(),
+      selectedSticker: null,
+      theme: 'light',
+      dailyAppUrl: '',
+      gasUrl: '',
+      driverName: '',
+      vehicleNo: '',
+      lastSyncAt: '',
+      customStickers: [],
+      reports: {} // 'YYYY-MM-DD': { stickers:[], startTime, endTime, rollCall, distance, loaded, delivered, returned, picked, revenue, gas, toll, otherExp, note }
+    };
+
+    let activeDateKey = null;
+
+    function init() {
+      loadFromStorage();
+      applyTheme(state.theme || 'light');
+      updateSyncBadge();
+      renderPalette();
+      renderCalendar();
+    }
+
+    function loadFromStorage() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        Object.assign(state, parsed);
+      } catch (e) {
+        console.error('読込エラー:', e);
+      }
+    }
+
+    function saveToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          theme: state.theme,
+          dailyAppUrl: state.dailyAppUrl,
+          gasUrl: state.gasUrl,
+          driverName: state.driverName,
+          vehicleNo: state.vehicleNo,
+          lastSyncAt: state.lastSyncAt,
+          customStickers: state.customStickers,
+          reports: state.reports
+        }));
+      } catch (e) {
+        showToast('保存容量の上限に達しました。バックアップを推奨します。');
+      }
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(window.__toastTimer);
+      window.__toastTimer = setTimeout(() => el.classList.add('hidden'), 2600);
+    }
+
+    function formatDateKey(y, m, d) {
+      return `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+    }
+
+    function fmtYen(n) {
+      const val = Number(n) || 0;
+      return '¥' + val.toLocaleString('ja-JP');
+    }
+
+    function copyText(text, msg) {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(msg);
+      } catch (e) {
+        showToast('コピーに失敗しました');
+      }
+    }
+
+    // テーマ
+    function applyTheme(theme) {
+      state.theme = theme;
+      const icon = document.getElementById('themeIcon');
+      if (theme === 'dark') {
+        document.body.classList.add('theme-dark');
+        if (icon) icon.textContent = '☀️';
+      } else {
+        document.body.classList.remove('theme-dark');
+        if (icon) icon.textContent = '🌙';
+      }
+    }
+
+    function toggleTheme() {
+      applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+      saveToStorage();
+    }
+
+    // パレット描画
+    function renderPalette() {
+      const el = document.getElementById('stickerPalette');
+      el.innerHTML = '';
+      const list = [...state.customStickers, ...BUILTIN_STICKERS];
+      list.forEach(st => {
+        const selected = state.selectedSticker && state.selectedSticker.id === st.id;
+        const btn = document.createElement('button');
+        btn.className = `sticker-item relative flex flex-col items-center justify-center p-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-white ${selected ? 'sticker-selected' : ''}`;
+        btn.draggable = true;
+        if (st.type === 'image') {
+          btn.innerHTML = `<img src="${st.content}" alt="${st.label}" class="w-7 h-7 object-contain pointer-events-none"><span class="text-[9px] font-bold text-slate-600 truncate w-full mt-0.5">${st.label}</span>`;
+        } else {
+          btn.innerHTML = `<span class="text-xl pointer-events-none">${st.content}</span><span class="text-[9px] font-bold text-slate-600 truncate w-full mt-0.5">${st.label}</span>`;
+        }
+        btn.onclick = () => selectSticker(st);
+        btn.ondragstart = (e) => {
+          e.dataTransfer.setData('text/plain', JSON.stringify(st));
+          selectSticker(st);
+        };
+        el.appendChild(btn);
+      });
+    }
+
+    function selectSticker(st) {
+      if (state.selectedSticker && state.selectedSticker.id === st.id) {
+        clearSelectedSticker();
+        return;
+      }
+      state.selectedSticker = st;
+      document.getElementById('clearSelectionBtn').classList.remove('hidden');
+      document.getElementById('selectedHint').innerHTML = `選択中: <strong class="text-amber-700">${st.label}</strong><br>日付をタップすると貼れます。`;
+      renderPalette();
+    }
+
+    function clearSelectedSticker() {
+      state.selectedSticker = null;
+      document.getElementById('clearSelectionBtn').classList.add('hidden');
+      document.getElementById('selectedHint').innerHTML = 'ステッカー未選択で日付を押すと<strong class="text-slate-900">「日報」が開きます</strong>。ステッカーを選ぶと日付に貼れます。';
+      renderPalette();
+    }
+
+    function handleCustomStickerUpload(event) {
+      const files = Array.from(event.target.files);
+      files.forEach(file => {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 200;
+            let w = img.width, h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w > h) { h = Math.round(h * maxDim / w); w = maxDim; }
+              else { w = Math.round(w * maxDim / h); h = maxDim; }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w; canvas.height = h;
+            canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+            const item = {
+              id: 'cu_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+              type: 'image',
+              content: canvas.toDataURL('image/png'),
+              label: (file.name.replace(/\.[^/.]+$/, '') || '画像').slice(0, 6)
+            };
+            state.customStickers.unshift(item);
+            saveToStorage();
+            renderPalette();
+            showToast('画像ステッカーを追加しました');
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+      event.target.value = '';
+    }
+
+    // カレンダー移動
+    function changeMonth(delta) {
+      state.currentMonth += delta;
+      if (state.currentMonth < 0) { state.currentMonth = 11; state.currentYear--; }
+      else if (state.currentMonth > 11) { state.currentMonth = 0; state.currentYear++; }
+      renderCalendar();
+    }
+
+    function goToToday() {
+      const now = new Date();
+      state.currentYear = now.getFullYear();
+      state.currentMonth = now.getMonth();
+      renderCalendar();
+    }
+
+    function openTodayReport() {
+      const now = new Date();
+      const key = formatDateKey(now.getFullYear(), now.getMonth(), now.getDate());
+      state.currentYear = now.getFullYear();
+      state.currentMonth = now.getMonth();
+      renderCalendar();
+      openReportModal(key);
+    }
+
+    // カレンダー描画＆月次KPI集計
+    function renderCalendar() {
+      document.getElementById('currentMonthLabel').textContent = `${state.currentYear}年 ${state.currentMonth + 1}月`;
+      const grid = document.getElementById('calendarGrid');
+      grid.innerHTML = '';
+
+      const firstDay = new Date(state.currentYear, state.currentMonth, 1).getDay();
+      const daysInMonth = new Date(state.currentYear, state.currentMonth + 1, 0).getDate();
+      const today = new Date();
+      const isThisMonth = today.getFullYear() === state.currentYear && today.getMonth() === state.currentMonth;
+
+      let kpiDays = 0, kpiDist = 0, kpiDel = 0, kpiRev = 0, kpiExp = 0;
+
+      for (let i = 0; i < firstDay; i++) {
+        const empty = document.createElement('div');
+        empty.className = 'day-cell empty-cell bg-slate-50';
+        grid.appendChild(empty);
+      }
+
+      for (let day = 1; day <= daysInMonth; day++) {
+        const dateKey = formatDateKey(state.currentYear, state.currentMonth, day);
+        const dow = (firstDay + day - 1) % 7;
+        const isToday = isThisMonth && day === today.getDate();
+        const rep = state.reports[dateKey];
+
+        // KPI集計
+        if (rep) {
+          const hasWork = (Number(rep.distance) > 0 || Number(rep.delivered) > 0 || Number(rep.revenue) > 0 || (rep.stickers || []).some(s => s.content === '🚚'));
+          if (hasWork) kpiDays++;
+          kpiDist += Number(rep.distance) || 0;
+          kpiDel += Number(rep.delivered) || 0;
+          kpiRev += Number(rep.revenue) || 0;
+          kpiExp += (Number(rep.gas) || 0) + (Number(rep.toll) || 0) + (Number(rep.otherExp) || 0);
+        }
+
+        const cell = document.createElement('div');
+        cell.className = `day-cell bg-white p-1.5 sm:p-2 flex flex-col gap-1 relative cursor-pointer hover:bg-amber-50/40 ${isToday ? 'ring-2 ring-inset ring-amber-400' : ''}`;
+
+        // 日付行
+        const top = document.createElement('div');
+        top.className = 'flex items-center justify-between';
+        const numColor = dow === 0 ? 'text-rose-500' : dow === 6 ? 'text-blue-500' : 'text-slate-700';
+        const numEl = document.createElement('span');
+        numEl.className = isToday
+          ? 'w-6 h-6 rounded-full bg-slate-900 text-amber-400 text-xs font-extrabold flex items-center justify-center'
+          : `text-xs sm:text-sm font-bold ${numColor}`;
+        numEl.textContent = day;
+        top.appendChild(numEl);
+
+        if (rep && (rep.revenue > 0 || rep.distance > 0 || rep.delivered > 0)) {
+          const badge = document.createElement('span');
+          badge.className = 'text-[9px] font-bold px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800';
+          badge.textContent = '日報有';
+          top.appendChild(badge);
+        }
+        cell.appendChild(top);
+
+        // 実績ミニバッジ
+        if (rep) {
+          if (Number(rep.revenue) > 0) {
+            const revEl = document.createElement('div');
+            revEl.className = 'text-[10px] font-extrabold text-emerald-700 bg-emerald-50 rounded px-1 py-0.5 truncate';
+            revEl.textContent = fmtYen(rep.revenue);
+            cell.appendChild(revEl);
+          }
+          if (Number(rep.distance) > 0 || Number(rep.delivered) > 0) {
+            const statEl = document.createElement('div');
+            statEl.className = 'text-[9px] font-semibold text-slate-600 truncate';
+            const parts = [];
+            if (rep.distance > 0) parts.push(`${rep.distance}km`);
+            if (rep.delivered > 0) parts.push(`完${rep.delivered}`);
+            statEl.textContent = parts.join(' / ');
+            cell.appendChild(statEl);
+          }
+        }
+
+        // ステッカー
+        const stWrap = document.createElement('div');
+        stWrap.className = 'flex flex-wrap gap-0.5 mt-auto pt-0.5';
+        ((rep && rep.stickers) || []).forEach(st => {
+          const s = document.createElement('span');
+          s.className = 'inline-flex items-center justify-center w-6 h-6 text-base';
+          s.title = st.label;
+          if (st.type === 'image') {
+            s.innerHTML = `<img src="${st.content}" class="w-full h-full object-contain">`;
+          } else {
+            s.textContent = st.content;
+          }
+          stWrap.appendChild(s);
+        });
+        cell.appendChild(stWrap);
+
+        cell.onclick = () => {
+          if (state.selectedSticker) {
+            addStickerToDate(dateKey, state.selectedSticker);
+          } else {
+            openReportModal(dateKey);
+          }
+        };
+        cell.ondragover = (e) => { e.preventDefault(); cell.classList.add('drag-over'); };
+        cell.ondragleave = () => cell.classList.remove('drag-over');
+        cell.ondrop = (e) => {
+          e.preventDefault();
+          cell.classList.remove('drag-over');
+          try {
+            const dropped = JSON.parse(e.dataTransfer.getData('text/plain'));
+            if (dropped && dropped.content) addStickerToDate(dateKey, dropped);
+          } catch (err) {}
+        };
+        grid.appendChild(cell);
+      }
+
+      // KPI表示反映
+      const profit = kpiRev - kpiExp;
+      document.getElementById('kpiDays').textContent = kpiDays;
+      document.getElementById('kpiDistance').textContent = kpiDist.toLocaleString('ja-JP');
+      document.getElementById('kpiDelivered').textContent = kpiDel.toLocaleString('ja-JP');
+      document.getElementById('kpiRevenue').textContent = fmtYen(kpiRev);
+      document.getElementById('kpiExpense').textContent = fmtYen(kpiExp);
+      const profitEl = document.getElementById('kpiProfit');
+      profitEl.textContent = fmtYen(profit);
+      profitEl.className = `text-lg sm:text-xl font-extrabold mt-0.5 ${profit < 0 ? 'text-rose-400' : 'text-amber-300'}`;
+    }
+
+    function ensureReportObj(dateKey) {
+      if (!state.reports[dateKey]) {
+        state.reports[dateKey] = {
+          stickers: [],
+          startTime: '', endTime: '', rollCall: '良好・異常なし',
+          distance: '', loaded: '', delivered: '', returned: '', picked: '',
+          revenue: '', gas: '', toll: '', otherExp: '', note: ''
+        };
+      }
+      return state.reports[dateKey];
+    }
+
+    function addStickerToDate(dateKey, st) {
+      const rep = ensureReportObj(dateKey);
+      rep.stickers.push({
+        uid: 'st_' + Date.now() + '_' + Math.random().toString(36).slice(2, 5),
+        type: st.type,
+        content: st.content,
+        label: st.label
+      });
+      saveToStorage();
+      renderCalendar();
+    }
+
+    // 日報モーダル
+    function openReportModal(dateKey) {
+      activeDateKey = dateKey;
+      const [y, m, d] = dateKey.split('-');
+      document.getElementById('modalDateTitle').textContent = `📝 ${y}年${Number(m)}月${Number(d)}日の日報`;
+      const rep = state.reports[dateKey] || {};
+
+      document.getElementById('repStartTime').value = rep.startTime || '';
+      document.getElementById('repEndTime').value = rep.endTime || '';
+      document.getElementById('repRollCall').value = rep.rollCall || '良好・異常なし';
+      document.getElementById('repDistance').value = rep.distance ?? '';
+      document.getElementById('repLoaded').value = rep.loaded ?? '';
+      document.getElementById('repDelivered').value = rep.delivered ?? '';
+      document.getElementById('repReturned').value = rep.returned ?? '';
+      document.getElementById('repPicked').value = rep.picked ?? '';
+      document.getElementById('repRevenue').value = rep.revenue ?? '';
+      document.getElementById('repGas').value = rep.gas ?? '';
+      document.getElementById('repToll').value = rep.toll ?? '';
+      document.getElementById('repOtherExp').value = rep.otherExp ?? '';
+      document.getElementById('repNote').value = rep.note || '';
+
+      renderModalStickers(dateKey);
+      updateModalProfitPreview();
+
+      const modal = document.getElementById('reportModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function renderModalStickers(dateKey) {
+      const wrap = document.getElementById('modalStickerList');
+      wrap.innerHTML = '';
+      const stickers = (state.reports[dateKey] && state.reports[dateKey].stickers) || [];
+      if (!stickers.length) {
+        wrap.innerHTML = `<span class="text-[11px] text-slate-400">ステッカーなし</span>`;
+        return;
+      }
+      stickers.forEach(st => {
+        const b = document.createElement('button');
+        b.className = 'relative px-2 py-1 rounded-lg bg-white border border-slate-200 hover:border-rose-400 hover:bg-rose-50 text-xs font-bold flex items-center gap-1';
+        b.title = 'タップで削除';
+        b.innerHTML = st.type === 'image'
+          ? `<img src="${st.content}" class="w-4 h-4 object-contain"><span>${st.label}</span><span class="text-rose-500">×</span>`
+          : `<span>${st.content}</span><span>${st.label}</span><span class="text-rose-500">×</span>`;
+        b.onclick = () => {
+          state.reports[dateKey].stickers = state.reports[dateKey].stickers.filter(x => x.uid !== st.uid);
+          saveToStorage();
+          renderModalStickers(dateKey);
+          renderCalendar();
+        };
+        wrap.appendChild(b);
+      });
+    }
+
+    function quickAddWorkSticker() {
+      if (!activeDateKey) return;
+      addStickerToDate(activeDateKey, BUILTIN_STICKERS[0]);
+      renderModalStickers(activeDateKey);
+    }
+
+    function updateModalProfitPreview() {
+      const rev = Number(document.getElementById('repRevenue').value) || 0;
+      const exp = (Number(document.getElementById('repGas').value) || 0)
+        + (Number(document.getElementById('repToll').value) || 0)
+        + (Number(document.getElementById('repOtherExp').value) || 0);
+      const profit = rev - exp;
+      const el = document.getElementById('repProfitPreview');
+      el.textContent = fmtYen(profit);
+      el.className = profit < 0 ? 'text-rose-600' : 'text-emerald-600';
+    }
+
+    function saveReportModal() {
+      if (!activeDateKey) return;
+      const rep = ensureReportObj(activeDateKey);
+      rep.startTime = document.getElementById('repStartTime').value;
+      rep.endTime = document.getElementById('repEndTime').value;
+      rep.rollCall = document.getElementById('repRollCall').value;
+      rep.distance = document.getElementById('repDistance').value;
+      rep.loaded = document.getElementById('repLoaded').value;
+      rep.delivered = document.getElementById('repDelivered').value;
+      rep.returned = document.getElementById('repReturned').value;
+      rep.picked = document.getElementById('repPicked').value;
+      rep.revenue = document.getElementById('repRevenue').value;
+      rep.gas = document.getElementById('repGas').value;
+      rep.toll = document.getElementById('repToll').value;
+      rep.otherExp = document.getElementById('repOtherExp').value;
+      rep.note = document.getElementById('repNote').value.trim();
+
+      saveToStorage();
+      renderCalendar();
+      closeReportModal();
+      showToast('日報を保存しました');
+    }
+
+    function closeReportModal() {
+      const m = document.getElementById('reportModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+      activeDateKey = null;
+    }
+
+    function copyLineReport() {
+      if (!activeDateKey) return;
+      const [y, m, d] = activeDateKey.split('-');
+      const start = document.getElementById('repStartTime').value || '--:--';
+      const end = document.getElementById('repEndTime').value || '--:--';
+      const dist = document.getElementById('repDistance').value || '0';
+      const loaded = document.getElementById('repLoaded').value || '0';
+      const del = document.getElementById('repDelivered').value || '0';
+      const ret = document.getElementById('repReturned').value || '0';
+      const pick = document.getElementById('repPicked').value || '0';
+      const roll = document.getElementById('repRollCall').value;
+      const note = document.getElementById('repNote').value.trim() || '特記事項なし';
+
+      const text = [
+        `【業務日報】${y}/${m}/${d}`,
+        state.driverName ? `乗務員：${state.driverName}` : null,
+        state.vehicleNo ? `車両：${state.vehicleNo}` : null,
+        `稼働時間：${start} 〜 ${end}`,
+        `走行距離：${dist} km`,
+        `持出：${loaded} / 完了：${del} / 持戻：${ret} / 集荷：${pick}`,
+        `点呼・点検：${roll}`,
+        `備考：${note}`
+      ].filter(Boolean).join('\n');
+
+      copyText(text, 'LINE日報をコピーしました！');
+    }
+
+    function openClearDayConfirm() {
+      const m = document.getElementById('clearDayConfirmModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeClearDayConfirm() {
+      const m = document.getElementById('clearDayConfirmModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+    function executeClearDay() {
+      if (activeDateKey && state.reports[activeDateKey]) {
+        delete state.reports[activeDateKey];
+        saveToStorage();
+        renderCalendar();
+      }
+      closeClearDayConfirm();
+      closeReportModal();
+      showToast('この日の日報を消去しました');
+    }
+
+    // 外部アプリリンク・設定
+    function openDailyAppLink() {
+      if (!state.dailyAppUrl) {
+        openSettingsModal();
+        showToast('先に『業務の記録簿』アプリのURLを登録してください');
+        return;
+      }
+      window.open(state.dailyAppUrl, '_blank', 'noopener,noreferrer');
+    }
+
+    function openSettingsModal() {
+      document.getElementById('dailyAppUrlInput').value = state.dailyAppUrl || '';
+      document.getElementById('gasUrlInput').value = state.gasUrl || '';
+      document.getElementById('driverNameInput').value = state.driverName || '';
+      document.getElementById('vehicleNoInput').value = state.vehicleNo || '';
+      const m = document.getElementById('settingsModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+
+    function closeSettingsModal() {
+      const m = document.getElementById('settingsModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+
+    function saveSettings() {
+      state.dailyAppUrl = document.getElementById('dailyAppUrlInput').value.trim();
+      state.gasUrl = document.getElementById('gasUrlInput').value.trim();
+      state.driverName = document.getElementById('driverNameInput').value.trim();
+      state.vehicleNo = document.getElementById('vehicleNoInput').value.trim();
+      saveToStorage();
+      closeSettingsModal();
+      showToast('設定を保存しました');
+    }
+
+    function copyGasDoGetCode() {
+      copyText(GAS_DOGET_CODE, 'doGetコードをコピーしました！Apps Scriptに貼り付けてください');
+    }
+
+    function updateSyncBadge() {
+      const el = document.getElementById('lastSyncBadge');
+      if (el) el.textContent = state.lastSyncAt ? `最終同期: ${state.lastSyncAt}` : '未同期';
+    }
+
+    async function syncFromGAS() {
+      const url = state.gasUrl || document.getElementById('gasUrlInput')?.value.trim();
+      if (!url) {
+        openSettingsModal();
+        showToast('先にGAS連携URLを登録してください');
+        return;
+      }
+      showToast('スプレッドシートから日報を同期中...');
+      try {
+        const res = await fetch(url);
+        const json = await res.json();
+        const records = Array.isArray(json) ? json : (json.records || []);
+        let count = 0;
+        records.forEach(r => {
+          if (!r.date || !/^\d{4}-\d{2}-\d{2}$/.test(r.date)) return;
+          const rep = ensureReportObj(r.date);
+          if (r.startTime) rep.startTime = r.startTime;
+          if (r.endTime) rep.endTime = r.endTime;
+          if (r.distance) rep.distance = r.distance;
+          if (r.loaded) rep.loaded = r.loaded;
+          if (r.delivered) rep.delivered = r.delivered;
+          if (r.returned) rep.returned = r.returned;
+          if (r.picked) rep.picked = r.picked;
+          if (r.revenue) rep.revenue = r.revenue;
+          if (r.gas) rep.gas = r.gas;
+          if (r.toll) rep.toll = r.toll;
+          if (r.otherExp) rep.otherExp = r.otherExp;
+          if (r.note && !rep.note.includes(r.note)) {
+            rep.note = rep.note ? `${rep.note} / ${r.note}` : r.note;
+          }
+          if (!rep.stickers.some(s => s.syncKey === 'gas_' + r.date)) {
+            rep.stickers.push({ uid: 'st_gas_' + r.date, type: 'emoji', content: '🚚', label: '稼働', syncKey: 'gas_' + r.date });
+          }
+          count++;
+        });
+        const now = new Date();
+        state.lastSyncAt = `${now.getMonth() + 1}/${now.getDate()} ${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+        saveToStorage();
+        updateSyncBadge();
+        renderCalendar();
+        showToast(`同期完了！${count}日分の日報を反映しました`);
+      } catch (err) {
+        console.error(err);
+        showToast('同期失敗：GASが「全員」公開＆doGet追加済みか確認してください');
+      }
+    }
+
+    // バックアップ
+    function openBackupModal() {
+      const m = document.getElementById('backupModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+    }
+    function closeBackupModal() {
+      const m = document.getElementById('backupModal');
+      m.classList.add('hidden');
+      m.classList.remove('flex');
+    }
+    function exportData() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `cargocal_backup_${state.currentYear}${String(state.currentMonth + 1).padStart(2, '0')}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('バックアップを書き出しました');
+    }
+    function importData(event) {
+      const file = event.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        try {
+          const parsed = JSON.parse(e.target.result);
+          Object.assign(state, parsed);
+          saveToStorage();
+          applyTheme(state.theme || 'light');
+          updateSyncBadge();
+          renderPalette();
+          renderCalendar();
+          closeBackupModal();
+          showToast('バックアップを復元しました');
+        } catch (err) {
+          showToast('ファイルの読み込みに失敗しました');
+        }
+      };
+      reader.readAsText(file);
+      event.target.value = '';
+    }
+
+    window.addEventListener('DOMContentLoaded', init);
+  </script>
+</body>
+</html>
